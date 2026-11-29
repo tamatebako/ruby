@@ -103,6 +103,10 @@ versions:
     sha256: b06d63beae271933033e27f0a389bc582a009e7845357d44365c39de525a051b
     line: '3.3'
     scenarios: [linux-gnu, linux-musl, msys]
+  3.3.14:
+    url: https://cache.ruby-lang.org/pub/ruby/3.3/ruby-3.3.14.tar.gz
+    sha256: d0438ee291b0cacaf97c7a71df4c939d7f3265c8c2d1b8ffe27311f71fc680b0
+    line: '3.3'
   3.4.1:
     url: https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.1.tar.gz
     sha256: 3d385e5d22d368b064c817a13ed8e3cc3f71a7705d7ed1bae78013c33aa7c87f
@@ -156,6 +160,10 @@ versions:
   3.4.11:
     url: https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.11.tar.gz
     sha256: 5c22be44524312b3d433d68739bcc530633b1da5ef8ba0afa0a37680da17d3de
+    line: '3.4'
+  3.4.13:
+    url: https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.13.tar.gz
+    sha256: d0d3bf3dd8c224a3c3b7ecd816a0f1b2cbcf4f87b5afcbdbe91d3fef177f351a
     line: '3.4'
   4.0.0:
     url: https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.0.tar.gz
@@ -212,3 +220,7 @@ versions:
     url: https://cache.ruby-lang.org/pub/ruby/3.3/ruby-3.3.13.tar.gz
     sha256: 4cae72e971bd1cdb20ca87d299111182417c5276c162de8ead0ab0531426cd61
     line: '3.3'
+  4.0.10:
+    url: https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz
+    sha256: b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1
+    line: '4.0'
