@@ -14,7 +14,7 @@ diff was hand-written.
 Per-line folders with YAML manifests:
 
 - `patches/<major.minor>/` — one folder per supported ruby line
-  (`3.1`, `3.2`, `3.3`, `3.4`, `4.0`). A line's folder holds **only** that
+  (`3.1`, `3.2`, `3.3`, `3.4`, `4.0`, `4.1`). A line's folder holds **only** that
   line's own (diverged) patch files plus its manifest(s): the base
   `patch-<line>.yaml` and, where a feature applies to one exact patch
   release only, an overlay `patch-<line>.<patch>.yaml` (currently
@@ -83,6 +83,12 @@ Resolution for ruby **X.Y.Z** (`Tfs::PatchSelection`):
    features therefore live in overlays, not in the base manifest.
 
 ## Verification
+
+Ruby 4.1's line folder is pre-seeded ahead of the 4.1.0 final release and
+was verified against the official **4.1.0-preview2** tarball: every patch
+applies cleanly per scenario (linux-gnu, linux-musl, msys pass 1/2, darwin),
+and the patched C translation units compile (`tools/compile_smoke`-equivalent
+runs on darwin and msys pass 1/2). The 4.0 line remains unchanged.
 
 Every patch passes `git apply --check` against the pristine extracted tree of
 **every** tarball whose major.minor line its filename claims (617 patch×version

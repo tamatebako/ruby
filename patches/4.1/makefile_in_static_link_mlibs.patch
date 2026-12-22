@@ -1,0 +1,37 @@
+# makefile_in_static_link_mlibs.patch
+#
+# Target:  template/Makefile.in (pass2 (linux gnu/musl, macos), ruby 4.1+)
+# Source:  tebako gem lib/tebako/packager/patch_buildsystem.rb PatchBuildsystem TEMPLATE_MAKEFILE_IN_BASE_*, pass2_patch.rb Pass2Patch#mlibs_subst
+#
+# Link the ruby program against LIBRUBYARG_STATIC instead of LIBRUBYARG
+# (configure's --disable-shared does not do it) and replace the @MAINLIBS@
+# value with the tebako static library set. NOTE: @TEBAKO_MLIBS@ is a
+# placeholder substituted at packaging time with the
+# platform/dependency-specific library list (gem: PatchLibraries.mlibs).
+# ruby 4.1 grew PROGRAM_LIBS / PROGRAM_EXTS / DLNOBJS in the template; the
+# link line keeps the 4.1 if-block wrapper and substitutes only the link
+# command body (the 4.0 body's $(LIBRUBYARG_STATIC) form).
+diff --git a/template/Makefile.in b/template/Makefile.in
+index 39652f0..c03d789 100644
+--- a/template/Makefile.in
++++ b/template/Makefile.in
+@@ -136,7 +136,9 @@ XDLDFLAGS = @DLDFLAGS@
+ DLDFLAGS = @LIBRUBY_DLDFLAGS@ $(XLDFLAGS) $(ARCH_FLAG)
+ SOLIBS = @SOLIBS@
+ ENABLE_DEBUG_ENV = @ENABLE_DEBUG_ENV@
+-MAINLIBS = @MAINLIBS@
++# -- Start of tebako patch -- 
++MAINLIBS = @TEBAKO_MLIBS@
++# -- End of tebako patch -- 
+ PROGRAM_LIBS = @PROGRAM_LIBS@
+ ARCHMINIOBJS = @MINIOBJS@
+ DLNOBJS = @DLNOBJS@
+@@ -329,7 +331,7 @@ miniruby$(EXEEXT):
+ $(PROGRAM):
+ 		$(Q) if test -z "$(PROGRAM_EXTS)"; then \
+ 		  $(RM) $@ && $(ECHO0) linking $@ && \
+-		  $(PURIFY) $(CC) $(EXE_LDFLAGS) $(XLDFLAGS) $(MAINOBJ) $(EXTOBJS) $(LIBRUBYARG) $(PROGRAM_LIBS) $(EXTLIBS) $(OUTFLAG)$@ && \
++		  $(PURIFY) $(CC) $(EXE_LDFLAGS) $(MAINOBJ) $(EXTOBJS) $(LIBRUBYARG_STATIC) $(OUTFLAG)$@ && \
+ 		  { $(POSTLINK); }; \
+ 		fi
+ 
