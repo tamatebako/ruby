@@ -38,8 +38,11 @@ patches:
   # digest_h_wrap_metadata_linkage_msys is intentionally absent on 4.1:
   # upstream absorbed the linkage-macro fix (ruby/ruby d0e0f2af; the 4.1
   # digest.c/digest.h carry RB_DIGEST_WRAP_METADATA_LINKAGE verbatim).
+  # 4.1's update-default-gemspecs runs under miniruby before the static
+  # openssl extension is built; the 4.1 body tolerates that LoadError while
+  # keeping the runtime's eager require.
   - feature: rubygems_openssl_require
-    file: ../3.1/rubygems_openssl_require.patch
+    file: rubygems_openssl_require.patch
   - feature: rubygems_ssl_certs_vfs_read
     file: ../3.1/rubygems_ssl_certs_vfs_read.patch
   - feature: thread_pthread_main_stack_musl
