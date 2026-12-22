@@ -6,9 +6,10 @@ module Tfs
   # official tarball URL, so URLs come from the listing itself.
   class RubyReleases
     RELEASES_URL = "https://www.ruby-lang.org/en/downloads/releases/"
-    ROW_FORMAT = %r{href="(https://cache\.ruby-lang\.org/pub/ruby/\d+\.\d+/ruby-(\d+\.\d+\.\d+)\.tar\.gz)"}.freeze
+    ROW_FORMAT =
+      %r{href="(https://cache\.ruby-lang\.org/pub/ruby/\d+\.\d+/ruby-(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)\.tar\.gz)"}.freeze
 
-    # One official release.
+    # One official release (stable or prerelease).
     class Release
       def initialize(name:, url:)
         @name = name
@@ -17,6 +18,12 @@ module Tfs
       end
 
       attr_reader :name, :url, :line
+
+      # Prerelease rows (3.5.2-preview1, 4.1.0-rc1) are parsed for
+      # explicit preview use; the monitor never auto-onboards them.
+      def stable?
+        Tfs::Versions.stable_name?(@name)
+      end
     end
 
     # Fetches and parses the official releases page.
@@ -41,12 +48,15 @@ module Tfs
       release
     end
 
-    # Released versions that are not onboarded yet: a newer patch release
-    # of a line versions.yml tracks, or the latest release of an untracked
-    # line inside the support window (>= the oldest tracked line). Older
-    # patch releases and lines below the window are not candidates.
-    # Sorted ascending (onboard oldest first).
+    # Released STABLE versions that are not onboarded yet: a newer patch
+    # release of a line versions.yml tracks, or the latest stable release
+    # of an untracked line inside the support window (>= the oldest tracked
+    # line). Older patch releases, lines below the window and prereleases
+    # are not candidates (the daily monitor never auto-onboards previews;
+    # a prerelease entry is reachable only through #entry for explicit
+    # preview use). Sorted ascending (onboard oldest first).
     def new_versions(versions)
+      stable = @releases.select(&:stable?)
       max_of_line = versions.each_with_object({}) do |entry, acc|
         name = entry.name
         if acc[entry.line].nil? || Gem::Version.new(name) > Gem::Version.new(acc[entry.line])
@@ -54,10 +64,10 @@ module Tfs
         end
       end
       min_line = max_of_line.keys.min_by { |line| Gem::Version.new(line) }
-      latest_of_line = @releases.group_by(&:line).to_h do |line, releases|
+      latest_of_line = stable.group_by(&:line).to_h do |line, releases|
         [line, releases.map(&:name).max_by { |name| Gem::Version.new(name) }]
       end
-      @releases
+      stable
         .select { |release| candidate?(release, max_of_line, min_line, latest_of_line) }
         .sort_by { |release| Gem::Version.new(release.name) }
     end

@@ -193,6 +193,20 @@ RSpec.describe Tfs::Onboarder do
     end
   end
 
+  it "normalizes the patch level of a prerelease version name" do
+    Dir.mktmpdir do |dir|
+      preview = Tfs::RubyReleases.new(
+        '<a href="https://cache.ruby-lang.org/pub/ruby/3.3/ruby-3.3.8-preview1.tar.gz">download</a>'
+      )
+      result, = onboard_in(dir, "3.3.8-preview1", releases: preview)
+
+      expect(result).to be_applied
+      expect(result.extended).to include("gnu")
+      expect(File.read(File.join(dir, "patches", "3.3", "patch-3.3.yaml"))).to include('version: "8"')
+      expect(File.read(File.join(dir, "versions.yml"))).to include("  3.3.8-preview1:\n")
+    end
+  end
+
   it "raises KeyError for a version that is not an official release" do
     Dir.mktmpdir do |dir|
       build_repo(dir)

@@ -27,7 +27,7 @@
 # changes.
 # X-Redesign: modern-api
 diff --git a/dir.c b/dir.c
-index dbf1245..d1d071f 100644
+index dbf1245..26f6942 100644
 --- a/dir.c
 +++ b/dir.c
 @@ -73,6 +73,7 @@ char *strchr(char*,char);
@@ -38,7 +38,7 @@ index dbf1245..d1d071f 100644
  #ifdef HAVE_GETATTRLIST
  # define USE_NAME_ON_FS USE_NAME_ON_FS_REAL_BASENAME
  # define RUP32(size) ((size)+3/4)
-@@ -120,6 +121,159 @@ char *strchr(char*,char);
+@@ -120,6 +121,163 @@ char *strchr(char*,char);
  
  #define vm_initialized rb_cThread
  
@@ -119,6 +119,10 @@ index dbf1245..d1d071f 100644
 +    if (namlen >= sizeof(tfs_dirent.d_name)) namlen = sizeof(tfs_dirent.d_name) - 1;
 +    memcpy(tfs_dirent.d_name, entry->d_name, namlen);
 +    tfs_dirent.d_name[namlen] = '\0';
++#ifdef HAVE_STRUCT_DIRENT_D_NAMLEN
++    /* ruby 4.1's NAMLEN (internal/dir.h) reads d_namlen on BSD/darwin */
++    tfs_dirent.d_namlen = (unsigned char) namlen;
++#endif
 +#ifdef DT_UNKNOWN
 +    tfs_dirent.d_type = entry->d_type;
 +#endif
@@ -198,7 +202,7 @@ index dbf1245..d1d071f 100644
  /* define system APIs */
  #ifdef _WIN32
  # undef chdir
-@@ -620,7 +774,7 @@ dir_initialize(rb_execution_context_t *ec, VALUE dir, VALUE dirname, VALUE enc)
+@@ -620,7 +778,7 @@ dir_initialize(rb_execution_context_t *ec, VALUE dir, VALUE dirname, VALUE enc)
              dp->dir = opendir_without_gvl(path);
          }
  #ifdef HAVE_GETATTRLIST
@@ -207,7 +211,7 @@ index dbf1245..d1d071f 100644
              u_int32_t attrbuf[1];
              struct attrlist al = {ATTR_BIT_MAP_COUNT, 0};
              struct getattrlist_args args = GETATTRLIST_ARGS(&al, attrbuf, FSOPT_NOFOLLOW);
-@@ -3122,7 +3276,7 @@ glob_helper(
+@@ -3122,7 +3280,7 @@ glob_helper(
          }
  # endif
  # ifdef HAVE_GETATTRLIST
@@ -216,7 +220,7 @@ index dbf1245..d1d071f 100644
              flags |= FNM_CASEFOLD;
  # endif
          ruby_glob_entries_t globent;
-@@ -3307,7 +3461,7 @@ glob_helper(
+@@ -3307,7 +3465,7 @@ glob_helper(
                      break;
                  }
  #if USE_NAME_ON_FS == USE_NAME_ON_FS_REAL_BASENAME
@@ -225,7 +229,7 @@ index dbf1245..d1d071f 100644
                      buf = replace_real_basename(buf, pathlen + (dirsep != 0), enc,
                                                  IF_NORMALIZE_UTF8PATH(1)+0,
                                                  flags, &new_pathtype);
-@@ -4148,6 +4302,8 @@ rb_dir_s_empty_p(VALUE obj, VALUE dirname)
+@@ -4148,6 +4306,8 @@ rb_dir_s_empty_p(VALUE obj, VALUE dirname)
      path = RSTRING_PTR(dirname);
  
  #if defined HAVE_GETATTRLIST && defined ATTR_DIR_ENTRYCOUNT

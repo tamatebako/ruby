@@ -1,0 +1,32 @@
+# rubygems_openssl_require.patch
+#
+# Target:  lib/rubygems/openssl.rb (pass1 (all platforms))
+# Source:  tebako gem lib/tebako/packager/rubygems_patch.rb RubygemsPatch::RUBYGEMS_OPENSSL_RB_PATCH
+#
+# 'autoload :OpenSSL, "openssl"' fails to deal with a default gem from a
+# statically linked extension; require openssl eagerly instead.
+#
+# 4.1 diverges: upstream's update-default-gemspecs now runs under miniruby
+# and loads rubygems/package before the static openssl extension exists, so
+# the eager require raises LoadError during the build. Tolerate that at
+# build time; the runtime (where openssl is built) still loads it eagerly.
+diff --git a/lib/rubygems/openssl.rb b/lib/rubygems/openssl.rb
+index c44f619..c389b68 100644
+--- a/lib/rubygems/openssl.rb
++++ b/lib/rubygems/openssl.rb
+@@ -1,5 +1,15 @@
+ # frozen_string_literal: true
+ 
++# Start of tebako patch
++# 4.1's build tooling (miniruby's update-default-gemspecs) loads
++# rubygems/package before the static openssl extension is built; tolerate
++# the LoadError there while keeping the eager load in the runtime, where
++# autoload fails for a default gem from a statically linked extension.
++begin
++  require "openssl"
++rescue LoadError
++end
++# End of tebako patch
+ autoload :OpenSSL, "openssl"
+ 
+ module Gem

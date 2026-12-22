@@ -64,7 +64,7 @@ module Tfs
     end
 
     def onboard(version_name)
-      line, patchlevel = version_name.split(".").then { |parts| [parts[0..1].join("."), parts[2]] }
+      line, patchlevel = Tfs::Versions.split_name(version_name)
       originals = {}
       written = []
       release = @releases.entry(version_name)
@@ -132,7 +132,7 @@ module Tfs
                "    sha256: #{sha256}\n",
                "    line: '#{line}'\n"]
       idx = lines.index do |l|
-        match = l.match(/^  (\d+\.\d+\.\d+):$/)
+        match = l.match(/^  (\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?):$/)
         match && Gem::Version.new(match[1]) > Gem::Version.new(version_name)
       end
       idx ? lines.insert(idx, *entry) : entry.each { |l| lines << l }
@@ -194,7 +194,7 @@ module Tfs
     end
 
     def extend_entry(feature, version_name, originals, written)
-      line, patchlevel = version_name.split(".").then { |parts| [parts[0..1].join("."), parts[2]] }
+      line, patchlevel = Tfs::Versions.split_name(version_name)
       path = File.join(@patches_root, line, "patch-#{line}.yaml")
       stash(originals, path)
 

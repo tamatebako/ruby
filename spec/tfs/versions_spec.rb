@@ -123,6 +123,41 @@ RSpec.describe Tfs::Versions do
     end
   end
 
+  describe "prerelease version names" do
+    it "accepts a prerelease name in the manifest and derives its asset names" do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "versions.yml")
+        File.write(path, <<~YAML)
+          versions:
+            4.1.0-preview2:
+              url: https://cache.ruby-lang.org/pub/ruby/4.1/ruby-4.1.0-preview2.tar.gz
+              sha256: #{'a' * 64}
+              line: "4.1"
+        YAML
+        entry = described_class.new(path).fetch("4.1.0-preview2")
+        expect(entry.tarball_name).to eq("ruby-4.1.0-preview2.tar.gz")
+        expect(entry.src_tree_name).to eq("tfs-ruby-4.1.0-preview2-src")
+      end
+    end
+
+    it "splits a prerelease name into [line, patchlevel] by stripping the suffix" do
+      expect(described_class.split_name("4.1.0-preview2")).to eq(["4.1", "0"])
+      expect(described_class.split_name("3.5.2-rc1")).to eq(["3.5", "2"])
+      expect(described_class.split_name("3.3.7")).to eq(["3.3", "7"])
+    end
+
+    it "distinguishes stable from prerelease names" do
+      expect(described_class.stable_name?("3.3.7")).to be(true)
+      expect(described_class.stable_name?("4.1.0-preview2")).to be(false)
+      expect(described_class.stable_name?("4.1.0-rc1")).to be(false)
+    end
+
+    it "rejects a malformed prerelease suffix" do
+      expect { described_class.split_name("4.1.0-") }.to raise_error(ArgumentError, /4\.1\.0-/)
+      expect { described_class.split_name("4.1.0-preview 2") }.to raise_error(ArgumentError)
+    end
+  end
+
   it "rejects an entry with a malformed version name" do
     Dir.mktmpdir do |dir|
       path = File.join(dir, "versions.yml")

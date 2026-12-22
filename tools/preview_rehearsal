@@ -1,0 +1,51 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: tools/preview_rehearsal <version> --tarball PATH|URL --sha256 HEX
+#                                 --output DIR [--scenarios a,b]
+# Pre-release rehearsal for a ruby prerelease (e.g. 4.1.0-preview2):
+# pins the version into a TEMPORARY versions manifest (versions.yml is
+# never modified), runs the apply-clean lint, stages the patched source
+# tree for the requested scenarios (default: linux-gnu, the unsuffixed
+# base asset) and emits release-shaped tarballs plus SHA256SUMS into
+# --output — a mirror directory SourceFetcher consumes via
+# `--src-mirror file://<output>`.
+
+$LOAD_PATH.unshift(File.expand_path("lib", __dir__))
+require "tfs"
+require "optparse"
+
+options = { scenarios: Tfs::PreviewRehearsal::DEFAULT_SCENARIOS }
+parser = OptionParser.new do |opts|
+  opts.banner = "usage: tools/preview_rehearsal <version> --tarball PATH|URL --sha256 HEX " \
+                "--output DIR [--scenarios linux-gnu,linux-musl,msys]"
+  opts.on("--tarball PATH_OR_URL", "Official tarball path (local) or http(s) URL") { |v| options[:tarball] = v }
+  opts.on("--sha256 HEX", "Expected sha256 of the official tarball") { |v| options[:sha256] = v }
+  opts.on("-o", "--output DIR", "Mirror output directory (tarballs + SHA256SUMS)") { |v| options[:output] = v }
+  opts.on("--scenarios LIST", "Comma-separated scenarios (default: linux-gnu)") do |v|
+    options[:scenarios] = v.split(",").map(&:strip).reject(&:empty?)
+  end
+  opts.on("-h", "--help", "Print this help") do
+    puts opts
+    exit 0
+  end
+end
+parser.parse!
+
+version = ARGV[0]
+%i[tarball sha256 output].each do |key|
+  next if options[key]
+
+  abort "preview_rehearsal: missing --#{key} (try --help)"
+end
+abort "preview_rehearsal: missing <version>" if version.nil?
+
+result = Tfs::PreviewRehearsal.new.rehearse(
+  version: version,
+  tarball: options[:tarball],
+  sha256: options[:sha256],
+  output_dir: File.expand_path(options[:output]),
+  scenarios: options[:scenarios]
+)
+result.assets.each { |asset| puts "#{asset.sha256}  #{asset.path}" }
+puts "SHA256SUMS: #{result.sums_path}"
