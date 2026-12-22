@@ -89,7 +89,9 @@ module Tfs
     private
 
     def resolve(version_name)
-      line, patchlevel = version_name.split(".").then { |parts| [parts[0..1].join("."), parts[2]] }
+      # A prerelease suffix (4.1.0-preview2) is not part of the patch
+      # level: line 4.1, patchlevel 0 — the same selection as 4.1.0.
+      line, patchlevel = Tfs::Versions.split_name(version_name)
       line_dir = File.join(@patches_root, line)
       base_path = File.join(line_dir, "patch-#{line}.yaml")
       unless File.file?(base_path)
@@ -97,7 +99,7 @@ module Tfs
       end
 
       merged = merge_base(PatchManifest.new(base_path).entries)
-      overlay_path = File.join(line_dir, "patch-#{version_name}.yaml")
+      overlay_path = File.join(line_dir, "patch-#{line}.#{patchlevel}.yaml")
       merge_overlay!(merged, PatchManifest.new(overlay_path).entries) if File.file?(overlay_path)
 
       merged.flat_map { |feature, entries| select_entries(feature, entries, patchlevel, version_name, line_dir) }

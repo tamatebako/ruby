@@ -20,4 +20,5 @@ module Tfs
   autoload :ReleaseCopier, "tfs/release_copier"
   autoload :Provenance, "tfs/provenance"
   autoload :ProvenanceFeed, "tfs/provenance_feed"
+  autoload :PreviewRehearsal, "tfs/preview_rehearsal"
 end

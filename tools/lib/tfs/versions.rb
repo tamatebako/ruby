@@ -32,9 +32,30 @@ module Tfs
     end
 
     DEFAULT_PATH = File.expand_path("../../../versions.yml", __dir__).freeze
-    NAME_FORMAT = /\A\d+\.\d+\.\d+\z/.freeze
+    # A release name: stable x.y.z or a prerelease x.y.z-suffix (e.g.
+    # 4.1.0-preview2, 4.1.0-rc1). Prereleases are never auto-onboarded into
+    # versions.yml by the monitor; the grammar exists for explicit preview
+    # rehearsal and parsing.
+    NAME_FORMAT = /\A\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?\z/.freeze
+    STABLE_NAME_FORMAT = /\A\d+\.\d+\.\d+\z/.freeze
+    NAME_PARTS = /\A(?<line>\d+\.\d+)\.(?<patchlevel>\d+)(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?\z/.freeze
     LINE_FORMAT = /\A\d+\.\d+\z/.freeze
     SHA256_FORMAT = /\A[0-9a-f]{64}\z/.freeze
+
+    class << self
+      # Splits a version name into [line, patchlevel], stripping any
+      # prerelease suffix: "4.1.0-preview2" => ["4.1", "0"].
+      def split_name(name)
+        match = NAME_PARTS.match(name.to_s)
+        raise ArgumentError, "malformed ruby version name #{name.inspect}" if match.nil?
+
+        [match[:line], match[:patchlevel]]
+      end
+
+      def stable_name?(name)
+        STABLE_NAME_FORMAT.match?(name.to_s)
+      end
+    end
 
     # Platform scenarios a version may ship, in canonical order.
     SCENARIOS = %w[linux-gnu linux-musl msys].freeze
@@ -120,7 +141,7 @@ module Tfs
     def validate!(manifest_path, name, url, sha256, line, scenarios)
       unknown = scenarios.is_a?(Array) ? scenarios - SCENARIOS : []
       problem =
-        if !name.is_a?(String) || !NAME_FORMAT.match?(name) then "name must look like '3.3.7'"
+        if !name.is_a?(String) || !NAME_FORMAT.match?(name) then "name must look like '3.3.7' or '4.1.0-preview2'"
         elsif !url.is_a?(String) || url.empty? then "url missing"
         elsif !sha256.is_a?(String) || !SHA256_FORMAT.match?(sha256) then "sha256 must be 64 hex chars"
         elsif !line.is_a?(String) || !LINE_FORMAT.match?(line) then "line must look like '3.3'"

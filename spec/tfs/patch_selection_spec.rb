@@ -56,6 +56,20 @@ RSpec.describe Tfs::PatchSelection do
       expect(resolved("8.8.4").map(&:name)).to eq(["partial_4.patch"])
     end
 
+    it "normalizes a prerelease suffix to the line's patch level" do
+      patches = resolved("3.3.7-preview1")
+      expect(patches.map(&:feature)).to eq(resolved("3.3.7").map(&:feature))
+      expect(patches.find { |p| p.feature == "gnu" }.name).to eq("gnu_7.patch")
+      expect(patches.find { |p| p.feature == "alpha" }.version).to eq("7")
+      expect(patches.map(&:feature)).to include("exact_only")
+    end
+
+    it "selects the base patch level for a preview of a new minor's .0" do
+      patches = resolved("3.3.3-rc1")
+      expect(patches.find { |p| p.feature == "gnu" }.name).to eq("gnu_3.patch")
+      expect(patches.map(&:feature)).not_to include("exact_only")
+    end
+
     it "raises for a line without a manifest" do
       expect { resolved("7.7.7") }
         .to raise_error(Tfs::PatchSelection::SelectionError, /patch-7\.7\.yaml/)

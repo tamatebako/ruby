@@ -74,7 +74,9 @@ Resolution for ruby **X.Y.Z** (`Tfs::PatchSelection`):
 1. Read `patches/X.Y/patch-X.Y.yaml`, then overlay
    `patches/X.Y/patch-X.Y.Z.yaml` if present — the overlay wins per
    feature (replaced features keep their base position; overlay-only
-   features append).
+   features append). A prerelease suffix is normalized away before the
+   patch level is read (`4.1.0-preview2` selects line `4.1`, patchlevel
+   `0`, the same set as `4.1.0`).
 2. Take whole-line entries plus entries with `version: "<Z>"`; a
    versioned entry supersedes its feature's whole-line entry for that Z
    only.
@@ -123,6 +125,9 @@ reintroduce one, and never add timestamps, absolute paths, or host
 identifiers to anything `tools/apply` writes into the tree. The local
 harness scripts tolerate bsdtar (macOS) without the clamp flags: their
 mirror is single-machine scratch consumed in the same run.
+`tools/preview_rehearsal` packs in pure Ruby with the same clamped
+metadata (sorted members, mtime 0, numeric uid/gid 0, gzip mtime 0), so
+its rehearsal mirror is byte-reproducible on hosts without GNU tar.
 
 ## Provenance ledger
 
@@ -232,9 +237,12 @@ wires children with `autoload`):
   any other failure raises, naming version and patch.
 - `tools/monitor --detect | --onboard <version>` — the release monitor.
   `Tfs::RubyReleases` parses the official ruby-lang.org releases table
-  (version + official tarball URL per row) and diffs against versions.yml
-  (newer patch releases of tracked lines; the latest release of an
-  untracked line inside the support window; previews excluded).
+  (version + official tarball URL per row, stable and prerelease rows
+  alike) and diffs against versions.yml (newer patch releases of tracked
+  lines; the latest **stable** release of an untracked line inside the
+  support window; prerelease rows are parsed and reachable via `entry`
+  for explicit preview use, but `new_versions` never proposes them, so
+  the monitor never auto-onboards a preview).
   `Tfs::Onboarder` then onboards one release end-to-end: pins it into
   versions.yml (official URL + sha256 of the fetched tarball), seeds a
   manifest for a new line from the nearest existing line, extends
@@ -244,6 +252,9 @@ wires children with `autoload`):
   set with `git apply --check`
   against the sha256-verified tarball. On any failure every touched file
   is restored — nothing is released silently.
+- `tools/preview_rehearsal <version> --tarball PATH|URL --sha256 HEX
+  --output DIR [--scenarios ...]` — the pre-release rehearsal (see
+  "Preview rehearsal" below).
 - `tools/smoke_matrix <release-tag>` — prints the release-src
   compile-smoke matrix: one leg per (changed patch line × scenario) using
   the newest version of each line whose `patches/<line>/` folder changed
@@ -331,6 +342,52 @@ tamatebako/tebako-runtime-ruby, which opens a pull request bumping its
 
 Specs (`bundle exec rspec`): manifest parsing, selection/supersede/scenario
 logic, and apply correctness against tiny local fixtures (no network).
+
+## Preview rehearsal
+
+The daily monitor onboards stable releases only. Before a new ruby line
+goes stable — for example ruby 4.1.0-preview2 — rehearse the patch set
+end-to-end with `tools/preview_rehearsal`:
+
+```sh
+tools/preview_rehearsal 4.1.0-preview2 \
+  --tarball /path/to/ruby-4.1.0-preview2.tar.gz \
+  --sha256 <sha256 of the official tarball> \
+  --output /tmp/ruby-preview-mirror
+```
+
+`--tarball` accepts a local path or an `https://` URL (the local path is
+sha256-verified before use; a URL is fetched and verified). The tool pins
+the version into a **temporary** versions manifest — the repository's
+`versions.yml` is never modified — then:
+
+1. runs the apply-clean lint over every patch selected for the line
+   (the same `git apply --check` check as `tools/lint`, printing `OK
+   <version> (<n> patches apply cleanly)`);
+2. stages the patched source tree for each requested scenario
+   (`--scenarios linux-gnu,linux-musl,msys`; default `linux-gnu`, the
+   unsuffixed base asset macOS also consumes);
+3. emits the release-shaped `tfs-ruby-<version>-src[-<scenario>].tar.gz`
+   asset(s) plus a `SHA256SUMS` into `--output` (msys emits its
+   `-msys-pass1`/`-msys-pass2` pair). Tarballs are packed deterministically
+   (sorted members, mtime 0, numeric root ownership, gzip mtime 0), so
+   identical patched trees roll to identical bytes on macOS and Linux.
+
+The output directory is a local mirror the runtime factory consumes
+directly with `--src-mirror file:///tmp/ruby-preview-mirror` (see
+`tamatebako/tebako-runtime-ruby`'s README), where the built pair is then
+boot-smoked. The rehearsal proves that the line's manifest selection
+normalizes a prerelease name to the right patch level, every selected
+patch applies cleanly to the official preview source, and the emitted
+release-shaped tarball is digest-verifiable and reproducible.
+
+Release day is unchanged: the stable version still enters through the
+daily release monitor (`tools/monitor --onboard <version>`), which pins
+`versions.yml`, seeds/extends manifests and opens the onboarding pull
+request. Preview names are accepted by `Tfs::Versions` and
+`schema/versions.schema.yml` for rehearsal/testing, and prerelease rows
+are parsed by `Tfs::RubyReleases#entry` for explicit use, while
+`new_versions` proposes stable releases only.
 
 ## Regeneration
 
