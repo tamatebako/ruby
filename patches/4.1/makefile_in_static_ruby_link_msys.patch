@@ -1,0 +1,24 @@
+# makefile_in_static_ruby_link_msys.patch
+#
+# Target:  template/Makefile.in (pass1 + pass2 (msys), ruby 4.1+)
+# Source:  tebako gem lib/tebako/packager/patch.rb TEMPLATE_MAKEFILE_IN_STATIC_RUBY_LINK_PATCH
+#
+# msys: the PROGRAM link in the generated Makefile (the one the exts.mk
+# submake links ruby.exe with) has the same static-lib ordering problem as
+# the common.mk STATIC_RUBY rule. Ruby 4.1 moved the exe-side library list
+# into PROGRAM_LIBS (with --enable-shared PROGRAM_LIBS='$(MAINLIBS)');
+# group-wrap PROGRAM_LIBS + EXTLIBS so resolution is order-insensitive.
+# Applied in pass1 and pass2.
+diff --git a/template/Makefile.in b/template/Makefile.in
+index 39652f0..19d66a6 100644
+--- a/template/Makefile.in
++++ b/template/Makefile.in
+@@ -329,7 +329,7 @@ miniruby$(EXEEXT):
+ $(PROGRAM):
+ 		$(Q) if test -z "$(PROGRAM_EXTS)"; then \
+ 		  $(RM) $@ && $(ECHO0) linking $@ && \
+-		  $(PURIFY) $(CC) $(EXE_LDFLAGS) $(XLDFLAGS) $(MAINOBJ) $(EXTOBJS) $(LIBRUBYARG) $(PROGRAM_LIBS) $(EXTLIBS) $(OUTFLAG)$@ && \
++		  $(PURIFY) $(CC) $(EXE_LDFLAGS) $(XLDFLAGS) $(MAINOBJ) $(EXTOBJS) $(LIBRUBYARG) -Wl,--start-group $(MAINLIBS) $(EXTLIBS) -Wl,--end-group $(OUTFLAG)$@ && \
+ 		  { $(POSTLINK); }; \
+ 		fi
+ 
