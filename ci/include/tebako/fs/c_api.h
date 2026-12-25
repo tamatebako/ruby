@@ -17,12 +17,9 @@
 extern "C" {
 #endif
 
-#ifndef DT_REG
-#define DT_REG 8
-#endif
-#ifndef DT_DIR
-#define DT_DIR 4
-#endif
+/* No DT_REG/DT_DIR shims here: no canonical patch uses them, and defining
+ * them leaks a macro into a later <dirent.h> include in 4.1 (ruby's own
+ * DT_DIR enum then expands to a numeric constant and fails to compile). */
 
 #define TEBAKO_FD_FLAG 0x40000000
 #define TEBAKO_FD_MAX 0x0FFFFFFF
