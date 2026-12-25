@@ -17,10 +17,10 @@ patches:
     file: ../4.0/configure_extstatic_bundle_loader_darwin.patch
   - feature: ext_setup_nodynamic
     file: ext_setup_nodynamic.patch
-  # host build tool: never inherit the exe unicode/subsystem flags (msys
-  # -municode pulls the CRT wWinMain trampoline; the tool is plain main())
-  - feature: defs_gmake_mk_des_tables_hostflags
-    file: ../3.1/defs_gmake_mk_des_tables_hostflags.patch
+  # defs_gmake_mk_des_tables_hostflags is intentionally absent on 4.1:
+  # upstream removed the make_des_table host-tool rule (the missing/crypt.c
+  # -DDUMP regen) from defs/gmake.mk, so there is no mingw -municode link
+  # trap to patch.
   - feature: gnumakefile_in_pass1_msys
     file: ../4.0/gnumakefile_in_pass1_msys.patch
   - feature: gnumakefile_in_pass2_msys
@@ -54,8 +54,10 @@ patches:
     file: ../3.2/winmain_c_wwinmain_msys_7.patch
   - feature: dir_c_memfs
     file: dir_c_memfs.patch
+  # 4.1 final: the glob-capacity hunk context changed (ENOMEM return);
+  # the 4.1 body is refreshed against the final tarball.
   - feature: dir_c_memfs_msys
-    file: ../4.0/dir_c_memfs_msys.patch
+    file: dir_c_memfs_msys.patch
   - feature: dln_c_dlmap_msys
     file: dln_c_dlmap_msys.patch
   - feature: dln_c_tebako_includes
