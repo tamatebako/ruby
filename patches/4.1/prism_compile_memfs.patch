@@ -22,6 +22,8 @@
 # ruby 4.1 replaced the pm_string_t parse input with pm_source_t
 # (pm_source_owned_new / pm_source_constant_new); this body carries the
 # rewrite for that API (4.0's pm_string body remains in patches/4.0).
+# 4.1 final: pm_load_file success path returns Qnil (the preview2
+# pm_options_frozen_string_literal_init call is gone); context refreshed.
 # X-Redesign: modern-api
 diff --git a/prism_compile.c b/prism_compile.c
 index b6484da..14623ca 100644
@@ -130,4 +132,4 @@ index b6484da..14623ca 100644
 +    /* -- End of tebako patch -- */
  
      if (init_result == PM_SOURCE_INIT_SUCCESS) {
-         pm_options_frozen_string_literal_init(result->options);
+         return Qnil;
