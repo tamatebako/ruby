@@ -64,8 +64,10 @@ patches:
     file: dln_c_tebako_includes.patch
   - feature: dln_c_loader_interpose
     file: dln_c_loader_interpose.patch
+  # 4.1: dirent.h is included before c_api.h on POSIX (c_api's DT_REG/DT_DIR
+  # guards then skip; internal/dir.h's later enum no longer breaks at file.o)
   - feature: file_c_tebako_includes
-    file: ../4.0/file_c_tebako_includes.patch
+    file: file_c_tebako_includes.patch
   - feature: io_c_shims_msys
     file: ../4.0/io_c_shims_msys.patch
   # 4.1 refactored the scheduler call sites (rb_io_maybe_wait funnels
