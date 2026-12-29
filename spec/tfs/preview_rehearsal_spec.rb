@@ -29,7 +29,7 @@ RSpec.describe Tfs::PreviewRehearsal do
     Digest::SHA256.file(path).hexdigest
   end
 
-  it "stages, lints and emits a release-shaped tarball plus SHA256SUMS without touching versions.yml" do
+  it "stages, lints and emits a release-shaped tarball plus its .sha256 sidecar without touching versions.yml" do
     Dir.mktmpdir do |dir|
       repo = build_repo(dir)
       tarball = build_tarball(dir, "9.9.9-preview1")
@@ -45,7 +45,10 @@ RSpec.describe Tfs::PreviewRehearsal do
       asset = result.assets.first
       expect(File.basename(asset.path)).to eq("tfs-ruby-9.9.9-preview1-src.tar.gz")
       expect(asset.sha256).to eq(sha256(asset.path))
-      expect(File.read(result.sums_path)).to eq("#{asset.sha256}  tfs-ruby-9.9.9-preview1-src.tar.gz\n")
+      sidecar = File.join(out, "tfs-ruby-9.9.9-preview1-src.tar.gz.sha256")
+      expect(result.sidecars).to eq([sidecar])
+      expect(File.read(sidecar)).to eq("#{asset.sha256}  tfs-ruby-9.9.9-preview1-src.tar.gz\n")
+      expect(Dir.glob(File.join(out, "SHA256SUMS"))).to be_empty
       expect(File.read(File.join(repo, "versions.yml"))).to eq(versions_before)
 
       extract = File.join(dir, "extract")

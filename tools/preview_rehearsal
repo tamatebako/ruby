@@ -7,9 +7,9 @@
 # pins the version into a TEMPORARY versions manifest (versions.yml is
 # never modified), runs the apply-clean lint, stages the patched source
 # tree for the requested scenarios (default: linux-gnu, the unsuffixed
-# base asset) and emits release-shaped tarballs plus SHA256SUMS into
-# --output — a mirror directory SourceFetcher consumes via
-# `--src-mirror file://<output>`.
+# base asset) and emits release-shaped tarballs plus each tarball's
+# write-once `<asset>.sha256` sidecar into --output — a mirror directory
+# SourceFetcher consumes via `--src-mirror file://<output>`.
 
 $LOAD_PATH.unshift(File.expand_path("lib", __dir__))
 require "tfs"
@@ -21,7 +21,7 @@ parser = OptionParser.new do |opts|
                 "--output DIR [--scenarios linux-gnu,linux-musl,msys]"
   opts.on("--tarball PATH_OR_URL", "Official tarball path (local) or http(s) URL") { |v| options[:tarball] = v }
   opts.on("--sha256 HEX", "Expected sha256 of the official tarball") { |v| options[:sha256] = v }
-  opts.on("-o", "--output DIR", "Mirror output directory (tarballs + SHA256SUMS)") { |v| options[:output] = v }
+  opts.on("-o", "--output DIR", "Mirror output directory (tarballs + .sha256 sidecars)") { |v| options[:output] = v }
   opts.on("--scenarios LIST", "Comma-separated scenarios (default: linux-gnu)") do |v|
     options[:scenarios] = v.split(",").map(&:strip).reject(&:empty?)
   end
@@ -48,4 +48,4 @@ result = Tfs::PreviewRehearsal.new.rehearse(
   scenarios: options[:scenarios]
 )
 result.assets.each { |asset| puts "#{asset.sha256}  #{asset.path}" }
-puts "SHA256SUMS: #{result.sums_path}"
+result.sidecars.each { |sidecar| puts "sidecar: #{sidecar}" }

@@ -81,7 +81,7 @@ if [ ! -f "$SCRATCH/mirror/tfs-ruby-$VERSION-src.tar.gz" ]; then
   grep -q "tfs_dlopen_route" "$SCRATCH/roll/tfs-ruby-$VERSION-src/dln.c" \
     || die "rolled tree lacks the loader-interpose block (manifest not wired?)"
   ( cd "$SCRATCH/roll" && tar ${DET_TAR[@]+"${DET_TAR[@]}"} -czf "$SCRATCH/mirror/tfs-ruby-$VERSION-src.tar.gz" "tfs-ruby-$VERSION-src" )
-  ( cd "$SCRATCH/mirror" && shasum -a 256 "tfs-ruby-$VERSION-src.tar.gz" > SHA256SUMS )
+  ( cd "$SCRATCH/mirror" && shasum -a 256 "tfs-ruby-$VERSION-src.tar.gz" > "tfs-ruby-$VERSION-src.tar.gz.sha256" )
 fi
 
 # --- 2. v2 link unit (carries tebako_fs_mount_of) -------------------------
@@ -102,7 +102,7 @@ if [ ! -x "$RUNTIME_PKG" ] && [ ! -e "$RUNTIME_PKG/$(basename "$RUNTIME_PKG")" ]
       || GIT_EDITOR=true git -C "$FACTORY_REPO" worktree add "$FACTORY_WT" --detach origin/main >/dev/null
     ( cd "$FACTORY_WT" && bundle install --quiet )
   fi
-  # fresh src tag per content change: the fetcher caches SHA256SUMS per tag
+  # fresh src tag per content change: the fetcher caches the checksum index per tag
   tag="$SRC_TAG-$(shasum -a 256 "$SCRATCH/mirror/tfs-ruby-$VERSION-src.tar.gz" | cut -c1-8)"
   # stock macOS ships bison 2.3; ruby regenerates parse.c (bison >= 3.0)
   # whenever a patch nudges the dependency graph — prefer homebrew's.

@@ -9,6 +9,12 @@ module Tfs
     # Raised when the URL cannot be fetched.
     class Error < StandardError; end
 
+    # Raised when the URL answers HTTP 404: the asset is absent. The
+    # sidecar readers treat this as the legacy-fallback signal (a release
+    # predating the per-asset sidecars, invariant 7), never as a transient
+    # failure to retry.
+    class NotFound < Error; end
+
     MAX_REDIRECTS = 5
 
     def self.body(url, headers: {})
@@ -23,6 +29,8 @@ module Tfs
             return response.body
           when Net::HTTPRedirection
             uri = URI.parse(response.fetch("location"))
+          when Net::HTTPNotFound
+            raise NotFound, "HTTP 404 from #{uri}"
           else
             raise Error, "HTTP #{response.code} from #{uri}"
           end

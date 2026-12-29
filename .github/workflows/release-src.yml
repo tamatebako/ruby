@@ -90,18 +90,27 @@ jobs:
           pattern: tfs-ruby-*-src*
           path: dist
           merge-multiple: true
-      - name: SHA256SUMS
+      # Each asset stays beside its own write-once `<asset>.sha256` sidecar
+      # (the trust anchor): the checksum index IS the set of sidecars this
+      # release publishes — there is no SHA256SUMS monolith to compose, so
+      # there is no shared file to write, finalize, or recreate
+      # (tamatebako/tebako#1323). `dist/*.sha256` is what the release
+      # attaches below.
+      - name: verify the per-asset sidecars
         working-directory: dist
         run: |
-          cat *.sha256 > SHA256SUMS
-          rm -f *.sha256
+          for tarball in *.tar.gz; do
+            [ -f "$tarball.sha256" ] || { echo "::error::$tarball carries no .sha256 sidecar"; exit 1; }
+            sha256sum -c "$tarball.sha256"
+          done
       # The provenance ledger (README § "Provenance ledger"): the
       # cumulative, append-only record of every src-tarball digest this
       # factory has published — what makes a runtime's recorded
       # built_from.sources[].sha256 verifiable after the fact, even after
-      # the tarball re-rolls under the same version pin. Chained from the
-      # newest existing release's provenance.yaml (bootstrapped from every
-      # published SHA256SUMS while none carries one). Publish-gated: the
+      # the tarball re-rolls under the same version pin. Assembled from
+      # this release's per-asset sidecars; chained from the newest existing
+      # release's provenance.yaml (bootstrapped from every published
+      # release's own index while none carries one). Publish-gated: the
       # ledger must extend the previous one as an exact prefix and cover
       # every asset of this release, or the publish fails named.
       - name: build + check the provenance ledger
@@ -110,7 +119,7 @@ jobs:
         run: |
           tools/provenance --build \
             --tag "${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}" \
-            --sums dist/SHA256SUMS \
+            --sidecars dist \
             --out dist/provenance.yaml
       # Record the published tag so the workflow_run follow-up
       # (runtime-pin-bump.yml) can read it back deterministically for both
@@ -127,5 +136,5 @@ jobs:
           tag_name: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
           files: |
             dist/*.tar.gz
-            dist/SHA256SUMS
+            dist/*.sha256
             dist/provenance.yaml

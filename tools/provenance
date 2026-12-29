@@ -2,18 +2,25 @@
 # frozen_string_literal: true
 
 # Usage:
-#   tools/provenance --build --tag <vX.Y.Z> --sums <SHA256SUMS> --out <provenance.yaml>
+#   tools/provenance --build --tag <vX.Y.Z> --sidecars <dir> --out <provenance.yaml>
 #   tools/provenance --verify <sha256> [--ledger <file>|-]
 #
 # --build (release-src's publish gate): chains the new release's
 # provenance.yaml ledger from the newest existing release's ledger — or
-# BOOTSTRAPS it from every published release's SHA256SUMS when none carries
+# BOOTSTRAPS it from every published release's own index when none carries
 # one yet (the one-time recovery path) — then asserts the invariants and
 # writes the ledger the release attaches:
 #   append-only  the previous ledger is an exact prefix of the new one;
-#   completeness every asset of this release's SHA256SUMS is recorded.
-# Either failure is named and fails the publish: a re-rolled tarball never
-# silently drops a published runtime's provenance (Tfs::Provenance).
+#   completeness every asset of this release's sidecars is recorded.
+# The current release's entries are assembled from the write-once
+# `<asset>.sha256` sidecars release-src leaves in <dir> (there is no
+# SHA256SUMS monolith to write or fold). The bootstrap over OLD releases
+# reads each release's provenance.yaml when it carries one, else its
+# per-asset sidecars, and only for a pre-sidecar release the legacy
+# SHA256SUMS (invariant 7).
+# Either assertion failure is named and fails the publish: a re-rolled
+# tarball never silently drops a published runtime's provenance
+# (Tfs::Provenance).
 #
 # --verify (the audit path): resolves a recorded digest against a ledger —
 # a local file, "-" for stdin, or by default the newest release's
@@ -25,7 +32,7 @@
 $LOAD_PATH.unshift(File.expand_path("lib", __dir__))
 require "tfs"
 
-USAGE = "usage: tools/provenance --build --tag <vX.Y.Z> --sums <SHA256SUMS> --out <file>\n" \
+USAGE = "usage: tools/provenance --build --tag <vX.Y.Z> --sidecars <dir> --out <file>\n" \
         "       tools/provenance --verify <sha256> [--ledger <file>|-]"
 
 def option(arguments, name)
@@ -44,10 +51,13 @@ end
 
 def build(arguments)
   tag = option(arguments, "--tag")
-  sums = option(arguments, "--sums")
+  sidecars = option(arguments, "--sidecars")
   out = option(arguments, "--out")
-  abort "tools/provenance: --build needs --tag, --sums and --out\n#{USAGE}" if [tag, sums, out].any?(&:nil?)
-  abort "tools/provenance: cannot read #{sums}" unless File.file?(sums)
+  abort "tools/provenance: --build needs --tag, --sidecars and --out\n#{USAGE}" if [tag, sidecars, out].any?(&:nil?)
+  abort "tools/provenance: cannot read #{sidecars}" unless File.directory?(sidecars)
+
+  current = Tfs::Provenance.entries_from_sidecars(tag, sidecar_bodies(sidecars))
+  abort "tools/provenance: no *.sha256 sidecars in #{sidecars}" if current.empty?
 
   releases = feed.releases
   base = releases.last
@@ -57,18 +67,16 @@ def build(arguments)
     mode = "chained from #{base['tag']} (#{previous.size} entries)"
   else
     # One-time recovery path: no published release carries a ledger yet, so
-    # derive the history from every published SHA256SUMS, oldest first —
-    # first appearance owns first_release.
+    # derive the history from every published release's own index, oldest
+    # first — first appearance owns first_release.
     previous = []
     releases.each do |release|
-      sums_entries = Tfs::Provenance.entries_from_sums(release["tag"], feed.asset_body(release["tag"], "SHA256SUMS"))
-      previous = Tfs::Provenance.chain(previous, sums_entries)
+      previous = Tfs::Provenance.chain(previous, release_entries(release))
     end
     mode = "bootstrap over #{releases.size} published releases (#{previous.size} entries; " \
            "no previous ledger to prefix-check)"
   end
 
-  current = Tfs::Provenance.entries_from_sums(tag, File.read(sums))
   merged = Tfs::Provenance.chain(previous, current)
   Tfs::Provenance.assert_prefix(previous, merged) if chained
   Tfs::Provenance.assert_complete(merged, current)
@@ -79,6 +87,29 @@ def build(arguments)
   puts "provenance: #{tag} adds #{added} entr#{added == 1 ? 'y' : 'ies'} (of #{current.size} assets); " \
        "ledger now #{merged.size} entries"
   puts "provenance: append-only + completeness assertions passed; wrote #{out}"
+end
+
+# The release's write-once checksum sidecars in <dir>, keyed by basename.
+def sidecar_bodies(dir)
+  Dir.glob(File.join(dir, "*.sha256")).sort.to_h { |path| [File.basename(path), File.read(path)] }
+end
+
+# One published release's provenance entries, read from its OWN published
+# assets: its provenance.yaml when it carries one (the cumulative ledger),
+# else its per-asset `.sha256` sidecars, else — a pre-sidecar release —
+# the legacy SHA256SUMS monolith (invariant 7).
+def release_entries(release)
+  tag = release["tag"]
+  assets = release["assets"]
+  return Tfs::Provenance.parse(feed.asset_body(tag, "provenance.yaml")) if assets.include?("provenance.yaml")
+
+  sidecars = Tfs::Provenance.sidecar_assets(assets)
+  unless sidecars.empty?
+    bodies = sidecars.to_h { |name| [name, feed.asset_body(tag, name)] }
+    return Tfs::Provenance.entries_from_sidecars(tag, bodies)
+  end
+
+  Tfs::Provenance.entries_from_sums(tag, feed.asset_body(tag, "SHA256SUMS"))
 end
 
 def verify(arguments)

@@ -5,10 +5,12 @@ require "json"
 module Tfs
   # The GitHub-facing feed for the provenance ledger: lists this
   # factory's published releases (oldest first) with their asset names and
-  # fetches per-release SHA256SUMS / provenance.yaml bodies. All HTTP goes
-  # through an injectable fetcher (Tfs::HttpGet in production, a stub in
-  # specs) — the class itself is pure request planning and response
-  # parsing. Every failure is a named error naming the release.
+  # fetches per-release asset bodies — provenance.yaml, the write-once
+  # per-asset `.sha256` sidecars, and the legacy SHA256SUMS of a
+  # pre-sidecar release. All HTTP goes through an injectable fetcher
+  # (Tfs::HttpGet in production, a stub in specs) — the class itself is
+  # pure request planning and response parsing. Every failure is a named
+  # error naming the release.
   class ProvenanceFeed
     # Raised on any feed failure, naming the release where relevant.
     class Error < StandardError; end

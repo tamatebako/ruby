@@ -23,6 +23,11 @@ module Tfs
   #   new one (nothing dropped, nothing reordered, nothing re-attributed);
   # - completeness: every asset of the release being published is recorded.
   #
+  # The current release's entries come from its write-once per-asset
+  # `<asset>.sha256` sidecars (the sidecar IS the checksum index; the
+  # SHA256SUMS monolith is retired). `entries_from_sums` remains for the
+  # one-time bootstrap over pre-sidecar releases (invariant 7).
+  #
   # This class is the pure model: no network, no filesystem. Entry shape is
   # a plain hash — "asset", "sha256", "first_release" — so entries
   # serialize to YAML directly.
@@ -32,6 +37,7 @@ module Tfs
 
     VERSION = 1
     ASSET_PATTERN = /\Atfs-ruby-\d+\.\d+\.\d+-src(?:-[a-z0-9-]+)?\.tar\.gz\z/
+    SIDECAR_SUFFIX = ".sha256"
     SHA256_PATTERN = /\A[0-9a-f]{64}\z/
     TAG_PATTERN = /\Av\d+\.\d+\.\d+\z/
 
@@ -99,10 +105,45 @@ module Tfs
         HEADER + YAML.dump(document)
       end
 
-      # The entries one release's SHA256SUMS contributes: one per line,
-      # first_release pinned to that release's tag. Malformed lines are a
-      # named error (the published SHA256SUMS is machine-generated — a bad
-      # line is a bug, never something to skip).
+      # The tarball sidecar assets among a release's declared assets: the
+      # per-asset `<asset>.sha256` names a sidecar-era release publishes in
+      # place of the retired SHA256SUMS monolith.
+      def sidecar_assets(asset_names)
+        asset_names.select { |name| sidecar_asset?(name) }
+      end
+
+      # True when the name is a tarball's write-once checksum sidecar.
+      def sidecar_asset?(name)
+        name.end_with?(SIDECAR_SUFFIX) && name.delete_suffix(SIDECAR_SUFFIX).match?(ASSET_PATTERN)
+      end
+
+      # The entries one release's per-asset sidecars contribute: one per
+      # sidecar, first_release pinned to that release's tag. Each sidecar
+      # is the write-once `sha256sum <asset>` line naming its own asset; a
+      # malformed sidecar is a named error (it is machine-generated — a bad
+      # one is a bug, never something to skip).
+      def entries_from_sidecars(tag, sidecars)
+        unless tag.is_a?(String) && tag.match?(TAG_PATTERN)
+          raise Error, "malformed release tag #{tag.inspect} (want v<major>.<minor>.<patch>)"
+        end
+
+        sidecars.keys.sort.map do |sidecar|
+          body = sidecars.fetch(sidecar)
+          asset = sidecar.delete_suffix(SIDECAR_SUFFIX)
+          sha256, file = body.strip.split(/\s+/, 2)
+          unless sidecar_asset?(sidecar) && sha256&.match?(/\A[0-9a-f]{64}\z/i) && file&.sub(/\A\*/, "") == asset
+            raise Error, "malformed sidecar #{sidecar} in release #{tag}: #{body.strip.inspect}"
+          end
+
+          { "asset" => asset, "sha256" => sha256.downcase, "first_release" => tag }
+        end
+      end
+
+      # The entries a legacy release's SHA256SUMS contributes: one per
+      # line, first_release pinned to that release's tag. Kept for the
+      # bootstrap over pre-sidecar releases (invariant 7). Malformed lines
+      # are a named error (the published SHA256SUMS is machine-generated —
+      # a bad line is a bug, never something to skip).
       def entries_from_sums(tag, sums_text)
         unless tag.is_a?(String) && tag.match?(TAG_PATTERN)
           raise Error, "malformed release tag #{tag.inspect} (want v<major>.<minor>.<patch>)"

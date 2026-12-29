@@ -11,9 +11,10 @@ module Tfs
   # Pre-release rehearsal: pins one prerelease (or any manifest-accepted)
   # ruby version into a TEMPORARY versions manifest, stages the patched
   # source tree for the requested scenarios, runs the apply-clean lint,
-  # and emits release-shaped source tarballs plus a SHA256SUMS file into
-  # an output directory suitable for SourceFetcher's `--src-mirror
-  # file://...`. The repository's versions.yml is never touched.
+  # and emits release-shaped source tarballs plus each tarball's write-once
+  # `<asset>.sha256` sidecar into an output directory suitable for
+  # SourceFetcher's `--src-mirror file://...`. The repository's versions.yml
+  # is never touched.
   class PreviewRehearsal
     DEFAULT_REPO_ROOT = File.expand_path("../../..", __dir__).freeze
     DEFAULT_SCENARIOS = %w[linux-gnu].freeze
@@ -31,8 +32,8 @@ module Tfs
     Asset = Struct.new(:path, :sha256, keyword_init: true)
 
     # The rehearsal outcome: the version, the linted patch names, the
-    # emitted assets and the mirror's SHA256SUMS path.
-    Result = Struct.new(:version, :patches, :assets, :sums_path, keyword_init: true)
+    # emitted assets and the mirror's write-once sidecar paths.
+    Result = Struct.new(:version, :patches, :assets, :sidecars, keyword_init: true)
 
     # One tar member collected from the staged tree.
     Entry = Struct.new(:name, :path, :mode, :type, :size, :linkname, keyword_init: true)
@@ -60,7 +61,7 @@ module Tfs
         patches = lint!(prep, version, workdir)
         assets = scenarios.flat_map { |scenario| stage_and_pack!(prep, version, scenario, workdir, output_dir) }
         Result.new(version: version, patches: patches, assets: assets,
-                   sums_path: write_sums(output_dir))
+                   sidecars: write_sidecars(output_dir))
       end
     end
 
@@ -144,17 +145,17 @@ module Tfs
       end
     end
 
-    # The mirror's SHA256SUMS: every release-shaped tarball this output
-    # directory holds, sorted by name, in the `sha256  asset` format the
-    # SourceFetcher contract reads.
-    def write_sums(output_dir)
-      path = File.join(output_dir, "SHA256SUMS")
-      assets = Dir.glob(File.join(output_dir, "tfs-ruby-*-src*.tar.gz")).sort
-      lines = assets.map do |asset|
-        "#{Digest::SHA256.file(asset).hexdigest}  #{File.basename(asset)}"
+    # The mirror's per-asset checksum sidecars: every release-shaped
+    # tarball this output directory holds gets its own write-once
+    # `<asset>.sha256` in the `sha256  asset` format the SourceFetcher
+    # contract reads — the release-asset shape, with no SHA256SUMS
+    # monolith. Returns the sidecar paths, sorted by asset name.
+    def write_sidecars(output_dir)
+      Dir.glob(File.join(output_dir, "tfs-ruby-*-src*.tar.gz")).sort.map do |asset|
+        sidecar = "#{asset}.sha256"
+        File.write(sidecar, "#{Digest::SHA256.file(asset).hexdigest}  #{File.basename(asset)}\n")
+        sidecar
       end
-      File.write(path, "#{lines.join("\n")}\n")
-      path
     end
 
     # Deterministic tar.gz pack (README § "Reproducible tarballs"): member
