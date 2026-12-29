@@ -68,6 +68,67 @@ RSpec.describe Tfs::Provenance do
     end
   end
 
+  describe ".sidecar_assets" do
+    it "selects the tarball sidecars among a release's assets" do
+      names = %w[tfs-ruby-3.3.12-src.tar.gz tfs-ruby-3.3.12-src.tar.gz.sha256 provenance.yaml
+                 tfs-ruby-3.4.10-src-linux-musl.tar.gz.sha256 provenance.yaml.sha256]
+      expect(described_class.sidecar_assets(names)).to eq(
+        %w[tfs-ruby-3.3.12-src.tar.gz.sha256 tfs-ruby-3.4.10-src-linux-musl.tar.gz.sha256]
+      )
+    end
+  end
+
+  describe ".entries_from_sidecars" do
+    let(:sidecars) do
+      {
+        "tfs-ruby-3.4.10-src.tar.gz.sha256" => "#{sha_c}  tfs-ruby-3.4.10-src.tar.gz\n",
+        "tfs-ruby-3.3.12-src.tar.gz.sha256" => "#{sha_a}  tfs-ruby-3.3.12-src.tar.gz\n"
+      }
+    end
+
+    it "parses one entry per write-once sidecar, sorted by asset and pinned to the tag" do
+      expect(described_class.entries_from_sidecars("v0.2.38", sidecars)).to eq([
+                                                                                 { "asset" => "tfs-ruby-3.3.12-src.tar.gz", "sha256" => sha_a,
+                                                                                   "first_release" => "v0.2.38" },
+                                                                                 { "asset" => "tfs-ruby-3.4.10-src.tar.gz", "sha256" => sha_c,
+                                                                                   "first_release" => "v0.2.38" }
+                                                                               ])
+    end
+
+    it "accepts the binary-mode marker and an uppercase sum" do
+      entries = described_class.entries_from_sidecars(
+        "v0.2.38", "tfs-ruby-3.3.12-src.tar.gz.sha256" => "#{sha_a.upcase} *tfs-ruby-3.3.12-src.tar.gz\n"
+      )
+      expect(entries).to eq([entry_a.merge("first_release" => "v0.2.38")])
+    end
+
+    it "rejects a sidecar naming another asset, a bad sum, or a non-sidecar name" do
+      expect do
+        described_class.entries_from_sidecars("v0.2.38", "tfs-ruby-3.3.12-src.tar.gz.sha256" => "#{sha_a}  other.tar.gz\n")
+      end.to raise_error(Tfs::Provenance::Error, /malformed sidecar tfs-ruby-3\.3\.12-src\.tar\.gz\.sha256 in release v0\.2\.38/)
+
+      expect do
+        described_class.entries_from_sidecars("v0.2.38", "tfs-ruby-3.3.12-src.tar.gz.sha256" => "abc  tfs-ruby-3.3.12-src.tar.gz\n")
+      end.to raise_error(Tfs::Provenance::Error, /malformed sidecar/)
+
+      expect do
+        described_class.entries_from_sidecars("v0.2.38", "notes.txt.sha256" => "#{sha_a}  notes.txt\n")
+      end.to raise_error(Tfs::Provenance::Error, /malformed sidecar notes\.txt\.sha256/)
+    end
+
+    it "rejects a multi-line sidecar" do
+      body = "#{sha_a}  tfs-ruby-3.3.12-src.tar.gz\n#{sha_b}  tfs-ruby-3.4.10-src.tar.gz\n"
+      expect do
+        described_class.entries_from_sidecars("v0.2.38", "tfs-ruby-3.3.12-src.tar.gz.sha256" => body)
+      end.to raise_error(Tfs::Provenance::Error, /malformed sidecar/)
+    end
+
+    it "rejects a malformed tag" do
+      expect { described_class.entries_from_sidecars("latest", sidecars) }
+        .to raise_error(Tfs::Provenance::Error, /malformed release tag "latest"/)
+    end
+  end
+
   describe ".entries_from_sums" do
     it "parses sha256sum lines, one entry per line pinned to the tag" do
       entries = described_class.entries_from_sums("v0.2.38", "#{sha_a}  tfs-ruby-3.3.12-src.tar.gz\n#{sha_c}  tfs-ruby-3.4.10-src.tar.gz\n")

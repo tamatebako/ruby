@@ -138,11 +138,18 @@ the rolling releases re-roll a version's tarball whenever its line's
 patches move, and a deleted release leaves a recorded name dangling — so
 the digest is what must be verifiable after the fact.
 
-Every release therefore carries **`provenance.yaml`**: the cumulative,
+Every release also carries **each tarball's own write-once `<tarball>.sha256`
+sidecar** (`sha256sum <tarball>` — the trust anchor the runtime factory
+verifies downloads against). There is no `SHA256SUMS` monolith: the
+checksum index IS the set of sidecars the release publishes, so there is
+no shared file to write, finalize, or recreate (tamatebako/tebako#1323).
+
+Every release therefore carries **`provenance.yaml`** too: the cumulative,
 append-only ledger of every `(asset, sha256)` pair this factory has ever
 published, each with the release that first carried those bytes
-(`Tfs::Provenance`, built by `tools/provenance --build` in release-src's
-publish job). Two publish-gate assertions make the invariant loud:
+(`Tfs::Provenance`, built by `tools/provenance --build --sidecars dist` in
+release-src's publish job from that release's sidecars). Two publish-gate
+assertions make the invariant loud:
 
 - **append-only** — the previous release's ledger must be an exact prefix
   of the new one: a re-rolled tarball appends an entry; a published digest
@@ -152,8 +159,10 @@ publish job). Two publish-gate assertions make the invariant loud:
 
 Either failure fails the publish with a named error. The ledger chains
 through the newest existing release (bootstrapped from every published
-SHA256SUMS while none carries one): **never delete factory releases** —
-deleting the newest one breaks the chain and blocks the next publish.
+release's own index — its `provenance.yaml`, else its per-asset sidecars,
+else the legacy `SHA256SUMS` of a pre-sidecar release — while none carries
+one): **never delete factory releases** — deleting the newest one breaks
+the chain and blocks the next publish.
 
 Audit any recorded digest against the ledger (a runtime manifest's
 `built_from.sources[].sha256` resolves against the `provenance.yaml` of
@@ -273,10 +282,12 @@ wires children with `autoload`):
   remaining versions, carried forward from the previous release.
 - `tools/copy_asset <previous-tag> <asset> <dest-dir>` — the carry-forward
   half of the plan: downloads one asset from the previous release,
-  sha256-verifies the bytes against that release's published `SHA256SUMS`
-  (`Tfs::ReleaseCopier`), and writes `<asset>.sha256` next to it for the
-  publish job. A failed verification is a named error and deletes the
-  download — a bad copy never ships.
+  sha256-verifies the bytes against the asset's own published
+  `<asset>.sha256` sidecar (the legacy `SHA256SUMS` only for a pre-sidecar
+  release where the sidecar 404s; `Tfs::ReleaseCopier`), and restages the
+  write-once `<asset>.sha256` next to it for the publish job. A failed
+  verification is a named error and deletes the download — a bad copy
+  never ships.
 - `tools/compile_smoke <version> [outdir] [--platform NAME] [--pass 1|2]` —
   the release-src compile gate. Applies the version's patch set for one
   scenario, configures the tree, and compiles every translation unit the
@@ -293,11 +304,12 @@ wires children with `autoload`):
   is a named error, not a silent host-tree smoke. Fails named:
   `FAIL <version> (<platform>): <objects> did not compile`.
 - `tools/provenance --build | --verify` — the src-tarball provenance
-  ledger (see "Provenance ledger"). `--build` (release-src's publish job;
-  `Tfs::ProvenanceFeed` over the releases API) chains the release's
-  `provenance.yaml` from the newest existing release's ledger — or
-  bootstraps it from every published SHA256SUMS when none carries one —
-  asserting append-only + completeness before the release is created.
+  ledger (see "Provenance ledger"). `--build --sidecars <dir>` (release-src's
+  publish job; `Tfs::ProvenanceFeed` over the releases API) assembles the
+  release's entries from its per-asset `<asset>.sha256` sidecars and chains
+  the `provenance.yaml` from the newest existing release's ledger — or
+  bootstraps it from every published release's own index when none carries
+  one — asserting append-only + completeness before the release is created.
   `--verify <sha256>` is the audit lookup: resolves a digest to its asset
   and first-publishing release, or fails named when unattested.
 
@@ -316,9 +328,10 @@ forward from the previous release as sha256-verified copies
 (`tools/copy_asset`), so the release's asset set stays complete
 (`linux-gnu` stays the unsuffixed back-compat asset; msys ships
 `-msys-pass1`/`-msys-pass2`). Built artifacts are verified against the
-apply output, and the tarballs plus a `SHA256SUMS` plus the publish-gated
-`provenance.yaml` ledger (see "Provenance ledger") are published to the
-release. Publish is gated on the compile-smoke matrix (roadmap 17.0; the
+apply output, and the tarballs plus each tarball's write-once `.sha256`
+sidecar plus the publish-gated `provenance.yaml` ledger (see "Provenance
+ledger") are published to the release. Publish is gated on the
+compile-smoke matrix (roadmap 17.0; the
 v0.2.8 lesson — a patch release shipped apply-clean but uncompilable and
 broke every linux runtime leg): one representative leg per changed patch
 line × scenario (newest version of the line), each compiling the patched
@@ -368,10 +381,11 @@ the version into a **temporary** versions manifest — the repository's
    (`--scenarios linux-gnu,linux-musl,msys`; default `linux-gnu`, the
    unsuffixed base asset macOS also consumes);
 3. emits the release-shaped `tfs-ruby-<version>-src[-<scenario>].tar.gz`
-   asset(s) plus a `SHA256SUMS` into `--output` (msys emits its
-   `-msys-pass1`/`-msys-pass2` pair). Tarballs are packed deterministically
-   (sorted members, mtime 0, numeric root ownership, gzip mtime 0), so
-   identical patched trees roll to identical bytes on macOS and Linux.
+   asset(s) plus each asset's write-once `.sha256` sidecar into `--output`
+   (msys emits its `-msys-pass1`/`-msys-pass2` pair). Tarballs are packed
+   deterministically (sorted members, mtime 0, numeric root ownership,
+   gzip mtime 0), so identical patched trees roll to identical bytes on
+   macOS and Linux.
 
 The output directory is a local mirror the runtime factory consumes
 directly with `--src-mirror file:///tmp/ruby-preview-mirror` (see

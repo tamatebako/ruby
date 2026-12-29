@@ -28,7 +28,7 @@ bundle install --quiet
 
 echo "== build_runtime =="
 [ -x "$TFS_CLI" ] || { echo "tfs CLI missing at $TFS_CLI"; exit 64; }
-# fresh src tag per content change: the fetcher caches SHA256SUMS per tag
+# fresh src tag per content change: the fetcher caches the checksum index per tag
 tag="local-spec22-$(sha256sum "$SCRATCH/mirror/tfs-ruby-$VERSION-src.tar.gz" | cut -c1-8)"
 TEBAKO_RUST_LIBDIR=$LINK_UNIT \
 TEBAKO_TFS="$TFS_CLI" \

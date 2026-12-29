@@ -155,8 +155,9 @@ jobs:
           retention-days: 1
 
   # The line's carry-forward copies: sha256-verified against the previous
-  # release's published SHA256SUMS (tools/copy_asset). Independent of the
-  # smoke — a copied asset is byte-identical with what the previous
+  # release's published per-asset `<asset>.sha256` sidecar (legacy
+  # SHA256SUMS for a pre-sidecar release; tools/copy_asset). Independent of
+  # the smoke — a copied asset is byte-identical with what the previous
   # release published.
   copy:
     name: copy ${{ inputs.line }} (${{ matrix.asset }})
@@ -171,7 +172,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.2"
-      - name: download + verify against the previous release's SHA256SUMS
+      - name: download + verify against the previous release's published checksum
         run: tools/copy_asset "${{ needs.plan.outputs.previous_tag }}" "${{ matrix.asset }}" "$PWD/dist"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

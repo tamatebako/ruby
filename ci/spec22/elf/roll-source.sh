@@ -2,7 +2,8 @@
 # roll-source.sh — roll the patched source tarball(s) for the ELF leg from
 # a checkout of THIS repo (tamatebako/ruby, the dln_c_loader_interpose
 # branch) into $SCRATCH/mirror, laid out exactly as the release assets are
-# (tarball + SHA256SUMS — the SourceFetcher contract). linux-gnu scenario,
+# (tarball + its write-once <asset>.sha256 sidecar — the SourceFetcher
+# contract). linux-gnu scenario,
 # unsuffixed asset names. VERSIONS selects the version set (default: the
 # phase-1 line tip).
 set -euo pipefail
@@ -34,5 +35,5 @@ for v in $VERSIONS; do
   rm -rf "$work"
   echo "rolled $v"
 done
-( cd "$MIRROR" && sha256sum tfs-ruby-*-src.tar.gz > SHA256SUMS )
+( cd "$MIRROR" && for f in tfs-ruby-*-src.tar.gz; do sha256sum "$f" > "$f.sha256"; done )
 echo "ROLL-SOURCE-OK $MIRROR"
