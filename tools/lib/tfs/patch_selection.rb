@@ -66,13 +66,20 @@ module Tfs
 
     DEFAULT_ROOT = File.expand_path("../../../patches", __dir__).freeze
 
-    PLATFORM_SUFFIXES = %w[_msys _darwin _musl].freeze
+    PLATFORM_SUFFIXES = %w[_msys _darwin _musl _wasi].freeze
     PLATFORM_TAGS = {
       "linux" => nil, "linux-gnu" => nil,
       "darwin" => "darwin", "macos" => "darwin",
       "linux-musl" => "musl", "musl" => "musl",
-      "msys" => "msys", "mingw" => "msys"
+      "msys" => "msys", "mingw" => "msys",
+      "wasm32-wasip1" => "wasi", "wasi" => "wasi"
     }.freeze
+    # Platforms whose patches come in variant PAIRS: a <target>_<tag>
+    # patch owns its target file and the file's neutral variant is
+    # dropped for that platform (a base patch and its variant are two
+    # bodies of the same hunks — both applying is a conflict, never a
+    # double patch).
+    VARIANT_PLATFORMS = %w[msys wasi].freeze
     PASS_FORMAT = /_pass([12])(?:_|\z)/.freeze
 
     def initialize(patches_root = DEFAULT_ROOT)
@@ -137,10 +144,10 @@ module Tfs
         suffix = platform_suffix(patch)
         !suffix.nil? && suffix != tag
       end
-      return kept unless tag == "msys"
+      return kept unless VARIANT_PLATFORMS.include?(tag)
 
-      msys_targets = kept.select { |patch| platform_suffix(patch) == "msys" }.map(&:target_file).uniq
-      kept.reject { |patch| platform_suffix(patch).nil? && msys_targets.include?(patch.target_file) }
+      variant_targets = kept.select { |patch| platform_suffix(patch) == tag }.map(&:target_file).uniq
+      kept.reject { |patch| platform_suffix(patch).nil? && variant_targets.include?(patch.target_file) }
     end
 
     def filter_pass(candidates, pass)

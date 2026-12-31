@@ -48,7 +48,12 @@ PLATFORM_CONFIG = {
   "linux-gnu" => { "env" => {}, "configure" => [] },
   "linux-musl" => { "env" => { "CC" => "musl-gcc" }, "configure" => [] },
   "msys" => { "env" => { "CC" => "x86_64-w64-mingw32-gcc" }, "configure" => ["--host=x86_64-w64-mingw32"] },
-  "darwin" => { "env" => {}, "configure" => [] }
+  "darwin" => { "env" => {}, "configure" => [] },
+  # The WASI target's compiler is not a PATH binary: it lives in the
+  # pinned wasi-sdk (WASI_SDK_PATH, see ci/wasm-toolchain.sh), and ruby's
+  # configure refuses to run without wasm-opt (binaryen) on PATH. Both
+  # pins are resolved in wasm_env below.
+  "wasm32-wasip1" => { "env" => {}, "configure" => ["--host=wasm32-wasip1"] }
 }.freeze
 
 # Where a pinned cross compiler comes from, per platform family.
@@ -56,6 +61,26 @@ CC_INSTALL_HINT = {
   "musl-gcc" => "debian/ubuntu: apt-get install musl-tools",
   "x86_64-w64-mingw32-gcc" => "debian/ubuntu: apt-get install gcc-mingw-w64-x86-64; macos: brew install mingw-w64"
 }.freeze
+
+# The wasm32-wasip1 toolchain pin: wasi-sdk 35.0 (its clang/llvm-ar/...)
+# and binaryen version_134.a (wasm-opt, which ruby's wasi configure
+# requires), both installed by ci/wasm-toolchain.sh. The toolchain is
+# named, never silently borrowed from the host: a missing pin aborts.
+WASI_SDK_PIN = "35.0".freeze
+BINARYEN_PIN = "134.a".freeze
+
+def wasm_env
+  sdk = ENV.fetch("WASI_SDK_PATH", "")
+  if sdk.empty? || !File.executable?(File.join(sdk, "bin", "clang"))
+    abort "tools/compile_smoke: wasm32-wasip1 requires WASI_SDK_PATH (wasi-sdk #{WASI_SDK_PIN}, " \
+          "ci/wasm-toolchain.sh installs it)"
+  end
+  if ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).none? { |dir| File.executable?(File.join(dir, "wasm-opt")) }
+    abort "tools/compile_smoke: wasm32-wasip1 requires wasm-opt on PATH (binaryen version_#{BINARYEN_PIN}, " \
+          "ci/wasm-toolchain.sh installs it)"
+  end
+  { "WASI_SDK_PATH" => sdk, "CC" => File.join(sdk, "bin", "clang") }
+end
 
 def native_platform
   case RUBY_PLATFORM
@@ -70,7 +95,9 @@ end
 options = { platform: nil, pass: 2 }
 OptionParser.new do |parser|
   parser.banner = "usage: tools/compile_smoke <version> [outdir] [--platform NAME] [--pass 1|2]"
-  parser.on("--platform NAME", "linux-gnu | linux-musl | msys | darwin (default: host)") { |v| options[:platform] = v }
+  parser.on("--platform NAME", "linux-gnu | linux-musl | msys | darwin | wasm32-wasip1 (default: host)") do |v|
+    options[:platform] = v
+  end
   parser.on("--pass N", Integer, "GNUmakefile.in pass variant, 1 or 2 (default: 2, final build)") { |v| options[:pass] = v }
 end.parse!
 
@@ -102,7 +129,8 @@ prep = Tfs::SourcePrep.new(versions: Tfs::Versions.new,
                            cache_dir: cache_dir)
 src = prep.prepare(version, outdir, platform: platform, pass: options[:pass])
 
-env = config["env"].merge("CPPFLAGS" => "-I#{STUB_INCLUDE}")
+env = config["env"].merge(platform == "wasm32-wasip1" ? wasm_env : {})
+              .merge("CPPFLAGS" => "-I#{STUB_INCLUDE}")
 configure = File.join(src, "configure")
 out, err, status = Open3.capture3(env, configure, "--disable-install-doc", *config["configure"], chdir: src)
 unless status.success?
