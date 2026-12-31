@@ -45,4 +45,4 @@ export RUSTFLAGS="-C linker=$SCRATCH/ws/tebako-rs/ci/linux-link-wrap.sh"
 export TARGET=x86_64-unknown-linux-gnu
 export TRIPLET=x64-linux-static
 export VCPKG_COMMIT=f14401ca0f2754347c3864da7488a9b955b4e47a
-export RUST_VERSION=1.94.1
+export RUST_VERSION=1.95.0
