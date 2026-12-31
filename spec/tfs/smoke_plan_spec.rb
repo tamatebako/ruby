@@ -58,4 +58,31 @@ RSpec.describe Tfs::SmokePlan do
     legs = described_class.new(versions: versions, diff: diff_for([])).legs
     expect(legs).to eq([])
   end
+
+  describe "a version that ships the wasm32-wasip1 scenario" do
+    let(:wasm_versions) do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "versions.yml")
+        File.write(path, <<~YAML)
+          versions:
+            4.0.10:
+              url: http://127.0.0.1:1/ruby-4.0.10.tar.gz
+              sha256: "#{'0' * 64}"
+              line: "4.0"
+              scenarios: [linux-gnu, wasm32-wasip1]
+        YAML
+        return Tfs::Versions.new(path)
+      end
+    end
+
+    it "smokes only the wasm leg on a _wasi patch change" do
+      legs = described_class.new(versions: wasm_versions, diff: diff_for(["patches/4.0/dir_c_memfs_wasi.patch"])).legs
+      expect(legs).to eq([{ line: "4.0", version: "4.0.10", platform: "wasm32-wasip1" }])
+    end
+
+    it "smokes the shipped scenarios plus darwin on a base patch change" do
+      legs = described_class.new(versions: wasm_versions, diff: diff_for(["patches/4.0/io_c_tebako_includes.patch"])).legs
+      expect(legs.map { |leg| leg[:platform] }).to contain_exactly("linux-gnu", "wasm32-wasip1", "darwin")
+    end
+  end
 end

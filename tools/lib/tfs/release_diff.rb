@@ -98,7 +98,8 @@ module Tfs
     # * a terminal `_msys` / `_msys_<n>` patch feeds the msys scenario
     #   only, and a `_pass1`/`_pass2` marker scopes it to that pass's
     #   tarball alone;
-    # * a terminal `_musl` patch feeds linux-musl only;
+    # * a terminal `_musl` patch feeds linux-musl only; a terminal
+    #   `_wasi` patch feeds wasm32-wasip1 only;
     # * a terminal `_darwin` patch feeds the darwin COMPILE SMOKE only
     #   (Tfs::Versions::SMOKE_ONLY_SCENARIOS): no darwin tarball ships,
     #   so no build row ever matches the attribution, but the smoke
@@ -165,7 +166,7 @@ module Tfs
     end
 
     ALL_PASSES = [nil].freeze
-    SCENARIO_SUFFIX = /_(msys|musl|darwin)(?:_\d+)?\.patch\z/
+    SCENARIO_SUFFIX = /_(msys|musl|darwin|wasi)(?:_\d+)?\.patch\z/
     PASS_MARKER = /_pass([12])(?:_|\z)/
 
     # One patch path's [scenario, pass] attribution (the class doc's
@@ -181,6 +182,7 @@ module Tfs
       when "msys" then [["msys", pass]]
       when "musl" then [["linux-musl", nil]]
       when "darwin" then [["darwin", nil]]
+      when "wasi" then [["wasm32-wasip1", nil]]
       else
         # A base patch: every scenario; a pass marker on a base patch is
         # a manifest authoring error the lint gate owns — attribute wide.

@@ -32,8 +32,8 @@ Per-line folders with YAML manifests:
 - `versions.yml` — every supported ruby version with its official tarball
   URL, sha256 (mirroring the gem's `RUBY_VERSIONS`), major.minor line, and
   the platform `scenarios` it ships src releases for (subset of
-  `linux-gnu`/`linux-musl`/`msys`, absent means linux-gnu only; verified
-  apply-clean per version).
+  `linux-gnu`/`linux-musl`/`msys`/`wasm32-wasip1`, absent means linux-gnu
+  only; verified apply-clean per version).
 
 Patches are grouped by feature family rather than by build phase; the
 `# X-Redesign: modern-api` header note still marks the io-routing family
@@ -53,11 +53,12 @@ content tied to specific patch version(s) of its home line (e.g.
 no suffix.
 
 Feature suffixes encode the build scenario: terminal `_msys` / `_darwin` /
-`_musl` platform markers, and `_pass1` / `_pass2` where
+`_musl` / `_wasi` platform markers, and `_pass1` / `_pass2` where
 `cygwin/GNUmakefile.in` differs between the toolchain and the final build.
 A feature without a platform marker is platform-independent, or — when it
 shares its target file with a platform-marked feature — the complementary
-variant for the other platforms (e.g. `dir_c_memfs` vs `dir_c_memfs_msys`).
+variant for the other platforms (e.g. `dir_c_memfs` vs `dir_c_memfs_msys`,
+`dir_c_memfs` vs `dir_c_memfs_wasi`).
 
 ## Manifests and resolution
 
@@ -105,6 +106,55 @@ tarballs. The `config-status-mainlibs-darwin` patches were generated against
 and verified with `git apply --check` on `config.status` files produced by a
 default `./configure` of each claimed version on macOS (arm64). Context lines
 may differ on hosts with different configure flags or platforms.
+
+## The wasm32-wasip1 scenario
+
+A version that ships `wasm32-wasip1` in its `scenarios` produces
+`tfs-ruby-<version>-src-wasm32-wasip1.tar.gz` — the patched source tree
+the runtime factory builds the portable interpreter module from.
+Currently opted in: the 4.0 line tip (`4.0.10`). The 4.1 line stays out
+until its `dump_ast` route exists: 4.1 generates `.rbinc` files through a
+C `dump_ast` tool (`tool/dump_ast.c`), and configure's cross-compiling
+branch picks the cross-built binary (`./dump_ast`) unless a host-built one
+is supplied with `--with-dump-ast=` (ruby.wasm supplies one from its
+baseruby build); the wasm compile-smoke leg fails at `io.rbinc`
+generation until that route is wired.
+Upstream ruby carries the WASI port (since 3.2: `wasm/` runtime files,
+`configure`'s `wasi*` host branch, `wasm/GNUmakefile.in`), so the scenario
+adds no port patches — it selects the patches that compile for the target
+and pins the toolchain the target needs.
+
+**Toolchain.** `ci/wasm-toolchain.sh <dir>` installs and sha256-verifies
+the two pins: wasi-sdk **35.0** (clang 23.1.6, default target
+`wasm32-unknown-wasip1`) and binaryen **version_134.a** (`wasm-opt` —
+ruby's `tool/m4/ruby_wasm_tools.m4` makes it a configure requirement).
+Ruby's own wasm prerequisite on top of that is a baseruby of the **same
+version** as the target (ruby's `wasm/README.md`); the CI smoke legs
+install it with `ruby/setup-ruby`. Configure runs as
+`--host=wasm32-wasip1 --with-static-linked-ext` (wasi has no dynamic
+loading).
+
+**Patch selection.** `wasm32-wasip1` is the `wasi` platform tag: the
+`_msys` / `_darwin` / `_musl` patches stay out, the neutral patches land,
+and a `_wasi` patch owns its target file — the neutral variant of that
+file is dropped (the same variant-pair rule msys has). Today the only
+variant pair is `dir_c_memfs` / `dir_c_memfs_wasi`: wasi-libc declares
+`struct dirent`'s `d_name` as a flexible array member (`char d_name[]`),
+so the base body's `sizeof(tfs_dirent.d_name)` does not compile for the
+wasi target.
+
+**What the tree carries.** The same patched tree as the other scenarios
+(so the same `tebako-mount-root` manifest value, `/__tfs__`), including
+the c_api-routing patches (io.c, dir.c, file.c, ruby.c, prism_compile.c,
+main.c, dln.c, process.c, `template/Makefile.in`'s `@TEBAKO_MLIBS@`
+placeholder). The compile gate compiles every patched translation unit
+for the wasi target against the `ci/include` c_api stubs.
+
+**Preview1 boundaries** the runtime side inherits: no sockets, no
+threads, no process spawn; native extensions only through
+`--with-static-linked-ext` with libraries cross-built for wasi (zlib,
+openssl and libyaml are not provided by wasi-libc — the curated
+`--with-ext` list a build uses decides).
 
 ## Reproducible tarballs
 
@@ -298,9 +348,11 @@ wires children with `autoload`):
   compile-smoke stubs in `ci/include` (they declare exactly the c_api
   surface the patches use, mirroring the real libtfs headers). Toolchains:
   linux-gnu native cc, linux-musl `musl-gcc`, msys the
-  `x86_64-w64-mingw32` cross gcc — pinned as `CC`, never configure's
-  host-cc fallback (a host tree leaves `_WIN32` undefined and the
-  windows half of the patch set uncompiled); a missing cross compiler
+  `x86_64-w64-mingw32` cross gcc, wasm32-wasip1 the wasi-sdk clang from
+  `WASI_SDK_PATH` with `wasm-opt` on PATH (ci/wasm-toolchain.sh installs
+  both; configure refuses without them) — pinned as `CC`, never
+  configure's host-cc fallback (a host tree leaves `_WIN32` undefined and
+  the windows half of the patch set uncompiled); a missing cross compiler
   is a named error, not a silent host-tree smoke. Fails named:
   `FAIL <version> (<platform>): <objects> did not compile`.
 - `tools/provenance --build | --verify` — the src-tarball provenance

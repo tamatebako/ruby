@@ -57,8 +57,11 @@ module Tfs
       end
     end
 
-    # Platform scenarios a version may ship, in canonical order.
-    SCENARIOS = %w[linux-gnu linux-musl msys].freeze
+    # Platform scenarios a version may ship, in canonical order. The
+    # wasm32-wasip1 scenario is the portable interpreter build's patched
+    # source tree (upstream ruby's wasi port: wasi-sdk + binaryen + a
+    # same-version baseruby; the _wasi patch variants are its own).
+    SCENARIOS = %w[linux-gnu linux-musl msys wasm32-wasip1].freeze
     DEFAULT_SCENARIOS = %w[linux-gnu].freeze
 
     # Compile-smoke-only platforms: no src tarball ships for them (the
@@ -78,7 +81,8 @@ module Tfs
       "msys" => [
         { platform: "msys", pass: 1, suffix: "-msys-pass1" },
         { platform: "msys", pass: 2, suffix: "-msys-pass2" }
-      ].freeze
+      ].freeze,
+      "wasm32-wasip1" => [{ platform: "wasm32-wasip1", pass: 2, suffix: "-wasm32-wasip1" }].freeze
     }.freeze
 
     include Enumerable

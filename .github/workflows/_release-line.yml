@@ -90,14 +90,30 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.2"
+      # Ruby's wasm build needs a baseruby of the SAME version as the
+      # target (ruby's wasm/README.md): the wasm leg installs it here and
+      # configure picks it up from PATH.
+      - uses: ruby/setup-ruby@v1
+        if: ${{ matrix.platform == 'wasm32-wasip1' }}
+        with:
+          ruby-version: ${{ matrix.version }}
       - name: scenario toolchain
-        if: ${{ matrix.platform != 'darwin' }}
+        if: ${{ matrix.platform != 'darwin' && matrix.platform != 'wasm32-wasip1' }}
         run: |
           sudo apt-get update -qq
           case "${{ matrix.platform }}" in
             linux-musl) sudo apt-get install -y -qq musl-tools ;;
             msys) sudo apt-get install -y -qq gcc-mingw-w64-x86-64 ;;
           esac
+      # wasi-sdk 35.0 + binaryen version_134.a (the pins live in
+      # ci/wasm-toolchain.sh): ruby's wasi configure requires wasm-opt.
+      - name: wasm toolchain (wasi-sdk + binaryen)
+        if: ${{ matrix.platform == 'wasm32-wasip1' }}
+        run: |
+          bash ci/wasm-toolchain.sh "$PWD/build/wasm-toolchain"
+          . "$PWD/build/wasm-toolchain/env.sh"
+          echo "WASI_SDK_PATH=$WASI_SDK_PATH" >> "$GITHUB_ENV"
+          echo "$PWD/build/wasm-toolchain/binaryen/bin" >> "$GITHUB_PATH"
       - name: configure + compile patched translation units
         run: tools/compile_smoke "${{ matrix.version }}" "$PWD/build/compile-smoke" --platform "${{ matrix.platform }}"
 

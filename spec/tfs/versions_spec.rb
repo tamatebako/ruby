@@ -84,6 +84,14 @@ RSpec.describe Tfs::Versions do
                            { version: "3.3.7", platform: "msys", pass: 2, suffix: "-msys-pass2" }
                          ])
     end
+
+    it "emits one suffixed row for the wasm32-wasip1 scenario" do
+      wasm = manifest_with_scenarios(["linux-gnu", "wasm32-wasip1"])
+      expect(wasm.builds).to eq([
+                                  { version: "1.2.3", platform: "linux-gnu", pass: 2, suffix: "" },
+                                  { version: "1.2.3", platform: "wasm32-wasip1", pass: 2, suffix: "-wasm32-wasip1" }
+                                ])
+    end
   end
 
   def manifest_with_scenarios(scenarios)

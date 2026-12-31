@@ -80,6 +80,12 @@ patches:
     file: ../3.2/winmain_c_wwinmain_msys_7.patch
   - feature: dir_c_memfs
     file: dir_c_memfs.patch
+  # wasi variant pair (wasm32-wasip1 platform only): wasi-libc's
+  # struct dirent declares d_name as a flexible array member
+  # (char d_name[]), so the base body's sizeof(tfs_dirent.d_name)
+  # does not compile for the wasi target.
+  - feature: dir_c_memfs_wasi
+    file: dir_c_memfs_wasi.patch
   - feature: dir_c_memfs_msys
     file: dir_c_memfs_msys.patch
   - feature: dln_c_dlmap_msys

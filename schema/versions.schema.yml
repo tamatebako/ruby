@@ -33,6 +33,6 @@ properties:
             uniqueItems: true
             items:
               type: string
-              enum: [linux-gnu, linux-musl, msys]
+              enum: [linux-gnu, linux-musl, msys, wasm32-wasip1]
             contains:
               const: linux-gnu

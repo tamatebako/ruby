@@ -117,6 +117,49 @@ RSpec.describe Tfs::PatchSelection do
       expect { resolved("3.3.7", platform: "solaris") }.to raise_error(ArgumentError, /solaris/)
     end
 
+    describe "the wasm32-wasip1 platform" do
+      # A wasi variant pair: dir_c_wasi owns dir.c there and the neutral
+      # dir_c is dropped, while the msys/darwin/musl patches stay out.
+      def wasi_root
+        @wasi_root ||= Dir.mktmpdir.tap do |dir|
+          line = File.join(dir, "5.5")
+          FileUtils.mkdir_p(line)
+          File.write(File.join(line, "patch-5.5.yaml"), <<~YAML)
+            version: "5.5"
+            patches:
+              - feature: dir_c
+                file: dir_c.patch
+              - feature: dir_c_wasi
+                file: dir_c_wasi.patch
+              - feature: dir_c_msys
+                file: dir_c_msys.patch
+              - feature: io_c
+                file: io_c.patch
+              - feature: thread_musl
+                file: thread_musl.patch
+              - feature: win_darwin
+                file: win_darwin.patch
+          YAML
+          { "dir_c.patch" => "dir.c", "dir_c_wasi.patch" => "dir.c", "dir_c_msys.patch" => "dir.c",
+            "io_c.patch" => "io.c", "thread_musl.patch" => "thread.c", "win_darwin.patch" => "win.c" }.each do |file, target|
+            File.write(File.join(line, file), "+++ b/#{target}\n")
+          end
+        end
+      end
+
+      after { FileUtils.remove_entry(@wasi_root) if @wasi_root }
+
+      it "keeps the _wasi variant, drops the neutral variant of the same target and other platforms' patches" do
+        patches = described_class.new(wasi_root).for("5.5.1", platform: "wasm32-wasip1", pass: 2)
+        expect(patches.map(&:feature)).to eq(%w[dir_c_wasi io_c])
+      end
+
+      it "keeps the neutral variant on linux-gnu" do
+        patches = described_class.new(wasi_root).for("5.5.1", platform: "linux-gnu", pass: 2)
+        expect(patches.map(&:feature)).to eq(%w[dir_c io_c])
+      end
+    end
+
     it "rejects an unknown pass" do
       expect { resolved("3.3.7", pass: 3) }.to raise_error(ArgumentError, /pass/)
     end
